@@ -1,5 +1,3 @@
-# WB analysis.py
-
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -7,6 +5,33 @@ from scipy import stats
 import seaborn as sns
 import matplotlib.image as mpimg
 import matplotlib.patches as mpatches
+
+# ============================================================
+# GLOBAL FONT SETTINGS
+# ============================================================
+FONT = {
+    "base": 14,
+    "figure_title": 18,
+    "panel_title": 18,
+    "axis_label": 14,
+    "xtick_label": 12,
+    "ytick_label": 10,
+    "legend": 11,
+    "significance": 12,
+    "ns_label": 10,
+    "panel_label": 20,
+    "image_error": 12,
+}
+
+plt.rcParams.update({
+    "font.size": FONT["base"],
+    "axes.titlesize": FONT["panel_title"],
+    "axes.labelsize": FONT["axis_label"],
+    "xtick.labelsize": FONT["xtick_label"],
+    "ytick.labelsize": FONT["ytick_label"],
+    "legend.fontsize": FONT["legend"],
+    "figure.titlesize": FONT["figure_title"],
+})
 
 
 def extract_data(df_full, row_dict):
@@ -64,7 +89,7 @@ def analyze_western_blot(
     # DATA PROCESSING AND STATISTICS
     # ============================================================
 
-    def process_target(t_rows, l_rows):
+    def process_target(t_rows, l_rows, target_name):
 
         # --------------------------------------------------------
         # Extract target-protein densitometry
@@ -138,7 +163,7 @@ def analyze_western_blot(
 
                 norm_data.iloc[:, col] = (
                     df_calibrated.iloc[:, col] / c_plus_val
-                )
+                ) * 100
 
         # --------------------------------------------------------
         # Descriptive statistics
@@ -146,6 +171,41 @@ def analyze_western_blot(
 
         means = norm_data.mean(axis=1).values
         sems = norm_data.sem(axis=1).values
+
+        # ========================================================
+        # RAW DATA LOG (% OF C+)
+        # ========================================================
+
+        print("\n----------------------------------------")
+        print(f"Raw data log: {target_name} (% of C+)")
+        print("----------------------------------------")
+
+        for name in sample_names:
+
+            replicate_values = (
+                norm_data.loc[name].values * 100
+            )
+
+            mean_percent = (
+                np.nanmean(replicate_values)
+            )
+
+            sem_percent = (
+                pd.Series(replicate_values).sem()
+            )
+
+            replicate_string = ", ".join(
+                f"{v:.2f}%"
+                if not np.isnan(v)
+                else "NA"
+                for v in replicate_values
+            )
+
+            print(
+                f"{name}: "
+                f"{mean_percent:.2f} ± {sem_percent:.2f}% "
+                f"(Replicates: {replicate_string})"
+            )
 
         # ========================================================
         # STATISTICAL ANALYSIS
@@ -250,7 +310,7 @@ def analyze_western_blot(
 
         # Print statistical results to the console.
         print("\n========================================")
-        print(f"Target: {target_names[0]}")
+        print(f"Target: {target_name}")
         print("========================================")
         print(f"One-way ANOVA: F = {anova_stat:.4f}, "
               f"p = {anova_p:.4g}")
@@ -293,7 +353,8 @@ def analyze_western_blot(
         anova_p_t1
     ) = process_target(
         target1_rows,
-        lc1_rows
+        lc1_rows,
+        target_names[0]
     )
 
     (
@@ -305,7 +366,8 @@ def analyze_western_blot(
         anova_p_t2
     ) = process_target(
         target2_rows,
-        lc2_rows
+        lc2_rows,
+        target_names[1]
     )
 
     # ============================================================
@@ -350,7 +412,7 @@ def analyze_western_blot(
         1.05,
         'A',
         transform=ax.transAxes,
-        fontsize=20,
+        fontsize=FONT["panel_label"],
         fontweight='bold',
         va='bottom'
     )
@@ -382,24 +444,24 @@ def analyze_western_blot(
 
     }
 
-    # COX-2:
-    # controls = white
-    # compounds = compound-specific gray
+    # ============================================================
+    # BAR COLORS
+    # ============================================================
 
     c_t1 = [
         'white'
-        if n in [pos_control, neg_control]
+        if n == neg_control
+        else 'black'
+        if n == pos_control
         else compound_colors[n]
         for n in sample_names
     ]
 
-    # mPGES-1:
-    # controls = black
-    # compounds = compound-specific gray
-
     c_t2 = [
-        'black'
-        if n in [pos_control, neg_control]
+        'white'
+        if n == neg_control
+        else 'black'
+        if n == pos_control
         else compound_colors[n]
         for n in sample_names
     ]
@@ -431,7 +493,7 @@ def analyze_western_blot(
         )
 
         # mPGES-1
-        ax.bar(
+        bar = ax.bar(
             x_t2[i],
             means_t2[i],
             width,
@@ -442,6 +504,19 @@ def analyze_western_blot(
             capsize=3,
             hatch='///'
         )
+
+        # Make the hatch white for the black C+ bar
+        if sample_names[i] == pos_control:
+            ax.bar(
+                x_t2[i],
+                means_t2[i],
+                width,
+                color='none',
+                edgecolor='white',
+                linewidth=0,
+                hatch='///',
+                zorder=bar[0].get_zorder() + 1
+            )
 
     # ============================================================
     # PLOT INDIVIDUAL REPLICATES
@@ -526,7 +601,6 @@ def analyze_western_blot(
         by_label.values(),
         by_label.keys(),
         frameon=False,
-        fontsize=11,
         loc='upper left',
         handlelength=1,
         handleheight=1
@@ -554,7 +628,6 @@ def analyze_western_blot(
 
         for i, p in enumerate(p_vals):
 
-            # Do not annotate the positive control itself.
             if (
                 sample_names[i] == pos_control
                 or p is None
@@ -588,7 +661,7 @@ def analyze_western_blot(
                     sig_text,
                     ha='center',
                     va='bottom',
-                    fontsize=12,
+                    fontsize=FONT["significance"],
                     fontweight='bold'
                 )
 
@@ -597,6 +670,26 @@ def analyze_western_blot(
         means_t1,
         plot_sems_t1,
         p_vals_t1
+    )
+
+    # Manual ns indicator for mPGES-1 C-
+    c_minus_index = sample_names.index(neg_control)
+
+    y_pos_cminus_mpges1 = (
+            means_t2[c_minus_index]
+            + plot_sems_t2[c_minus_index]
+            + (max_y * 0.05)
+    )
+
+    ax.text(
+        x_t2[c_minus_index],
+        y_pos_cminus_mpges1,
+        'ns',
+        ha='center',
+        va='bottom',
+        fontsize=FONT["ns_label"],
+        fontweight='bold',
+        zorder=10
     )
 
     add_significance_asterisks(
@@ -613,13 +706,11 @@ def analyze_western_blot(
     if num_samples > 2:
 
         line_start = (
-            x_t1[2]
-            - (width / 2)
+            x_t1[2] - (width / 2)
         )
 
         line_end = (
-            x_t2[-1]
-            + (width / 2)
+            x_t2[-1] + (width / 2)
         )
 
         line_y = max_y * 1.10
@@ -653,7 +744,7 @@ def analyze_western_blot(
             'ns',
             ha='center',
             va='bottom',
-            fontsize=12,
+            fontsize=FONT["ns_label"],
             fontweight='bold'
         )
 
@@ -662,14 +753,12 @@ def analyze_western_blot(
     # ============================================================
 
     ax.set_ylabel(
-        'COX-2 or mPGES-1 / α-Tubulin \n(time-fold of C+)',
-        fontsize=14,
+        'COX-2 or mPGES-1 / $\\alpha$-Tubulin \n(% of C+)',
         fontweight='bold'
     )
 
     ax.set_title(
         'COX-2 & mPGES-1 Western Blot',
-        fontsize=14,
         fontweight='bold',
         pad=15
     )
@@ -685,7 +774,6 @@ def analyze_western_blot(
 
     ax.set_xticklabels(
         sample_names,
-        fontsize=12,
         rotation=45,
         ha='center'
     )
@@ -705,7 +793,7 @@ def analyze_western_blot(
 
     # Reference line representing C+ = 1
     ax.axhline(
-        y=1,
+        y=100,
         color='gray',
         linestyle='--',
         linewidth=1,
@@ -728,7 +816,7 @@ def analyze_western_blot(
             1.05,
             'B',
             transform=ax_img.transAxes,
-            fontsize=20,
+            fontsize=FONT["panel_label"],
             fontweight='bold',
             va='bottom'
         )
@@ -777,7 +865,7 @@ def analyze_western_blot(
                 'Image file not found',
                 ha='center',
                 va='center',
-                fontsize=12
+                fontsize=FONT["image_error"]
             )
 
         ax_img.set_xlim(
@@ -806,12 +894,7 @@ def analyze_western_blot(
 
 if __name__ == "__main__":
 
-    # ------------------------------------------------------------
-    # COX-2 target rows
-    # ------------------------------------------------------------
-
     t1_samples = {
-
         "C-": 3,
         "C+": 4,
         "KIT C": 5,
@@ -820,15 +903,9 @@ if __name__ == "__main__":
         "X24444": 8,
         "X24442": 9,
         "X24435": 10
-
     }
 
-    # ------------------------------------------------------------
-    # COX-2 α-Tubulin rows
-    # ------------------------------------------------------------
-
     t1_loading = {
-
         "C-": 12,
         "C+": 13,
         "KIT C": 14,
@@ -837,15 +914,9 @@ if __name__ == "__main__":
         "X24444": 17,
         "X24442": 18,
         "X24435": 19
-
     }
 
-    # ------------------------------------------------------------
-    # mPGES-1 target rows
-    # ------------------------------------------------------------
-
     t2_samples = {
-
         "C-": 21,
         "C+": 22,
         "KIT C": 23,
@@ -854,15 +925,9 @@ if __name__ == "__main__":
         "X24444": 26,
         "X24442": 27,
         "X24435": 28
-
     }
 
-    # ------------------------------------------------------------
-    # mPGES-1 α-Tubulin rows
-    # ------------------------------------------------------------
-
     t2_loading = {
-
         "C-": 30,
         "C+": 31,
         "KIT C": 32,
@@ -871,36 +936,23 @@ if __name__ == "__main__":
         "X24444": 35,
         "X24442": 36,
         "X24435": 37
-
     }
 
-    # ============================================================
-    # RUN ANALYSIS
-    # ============================================================
-
     analyze_western_blot(
-
         excel_file="WB_data_new.xlsx",
-
         target1_rows=t1_samples,
         lc1_rows=t1_loading,
-
         target2_rows=t2_samples,
         lc2_rows=t2_loading,
-
         target_names=(
             "COX-2",
             "mPGES-1"
         ),
-
         pos_control="C+",
         neg_control="C-",
-
         blot_image_path="bands.png",
-
         plot_left_boundary=0.2,
         plot_right_boundary=0.9,
         plot_top_boundary=0.9,
         plot_bottom_boundary=0.05
-
     )

@@ -22,25 +22,25 @@ FONT = {
     "base": 14,
 
     # Titles
-    "figure_title": 22,
-    "panel_title": 28,
+    "figure_title": 28,
+    "panel_title": 34,
 
     # Standard axis formatting
-    "axis_label": 22,
-    "tick_label": 18,
-    "legend": 14,
+    "axis_label": 25,
+    "tick_label": 21,
+    "legend": 15,
 
     # Panel identifiers (A, B, C)
-    "panel_label": 35,
+    "panel_label": 41,
 
     # Panel A: bar chart
-    "significance": 19,
-    "custom_axis_label": 18,
-    "concentration_label": 16,
-    "compound_group_label": 22,
+    "significance": 22,
+    "custom_axis_label": 21,
+    "concentration_label": 19,
+    "compound_group_label": 25,
 
     # Panel C: regression plot
-    "compound_annotation": 16,
+    "compound_annotation": 19,
 }
 
 # Set global defaults as a fallback.
@@ -491,7 +491,11 @@ def analyze_elisa():
     group_centers = []
     group_labels = []
 
-    max_y_global = (df["Mean"] + df["SEM"]).max()
+    panel_scale = 100
+    max_y_global = (
+            (df["Mean"] + df["SEM"]).max()
+            * panel_scale
+    )
     sig_data = []
 
     for comp in plot_order:
@@ -501,9 +505,9 @@ def analyze_elisa():
         for idx, row in comp_data.iterrows():
             ax1.bar(
                 current_x,
-                row["Mean"],
+                row["Mean"] * panel_scale,
                 width=bar_width,
-                yerr=row["SEM"],
+                yerr=row["SEM"] * panel_scale,
                 color=COLORS[comp],
                 edgecolor="black",
                 linewidth=1.5,
@@ -519,7 +523,7 @@ def analyze_elisa():
                     "pos": current_x,
                     "sig": row["sig"],
                     "comp": comp,
-                    "y_val": row["Mean"] + row["SEM"]
+                    "y_val": (row["Mean"] + row["SEM"]) * panel_scale,
                 })
 
             current_x += bar_step
@@ -614,6 +618,9 @@ def analyze_elisa():
         clip_on=False
     )
 
+    rotation = 45
+
+
     for bx, bcomp, bconc in zip(all_bar_x, all_comps, all_concs):
         il1b_val = "-" if bcomp == "C-" else "+"
         conc_val = str(bconc) if bconc != "N/A" else "-"
@@ -628,13 +635,16 @@ def analyze_elisa():
         )
 
         ax1.text(
-            bx, y_start - y_step, conc_val,
+            bx + 0.8,
+            y_start + 0.03 - y_step,
+            conc_val,
             transform=trans,
-            ha="center",
-            va="center",
+            rotation=rotation,
+            ha="right" if rotation > 0 else "center",
+            va="top" if rotation > 0 else "center",
             fontsize=FONT["concentration_label"],
             fontstretch="condensed",
-            clip_on=False
+            clip_on=False,
         )
 
     for x_pos, label in zip(group_centers, group_labels):
@@ -649,7 +659,7 @@ def analyze_elisa():
         )
 
         if label in compound_imgs:
-            image = OffsetImage(compound_imgs[label], zoom=0.1)
+            image = OffsetImage(compound_imgs[label], zoom=0.15)
 
             annotation = AnnotationBbox(
                 image,
@@ -662,7 +672,7 @@ def analyze_elisa():
             ax1.add_artist(annotation)
 
     ax1.set_ylabel(
-        "PGE2 Level\n(time-fold of C+)",
+        "PGE2 Level\n(% of C+)",
         fontsize=FONT["axis_label"],
         fontweight="bold"
     )
@@ -676,7 +686,7 @@ def analyze_elisa():
 
     ax1.set_xticks(all_bar_x)
     ax1.set_xticklabels([])
-    ax1.set_ylim(0, max_y_global * 1.25)
+    ax1.set_ylim(0, max_y_global * 1)
     ax1.set_xlim(min(all_bar_x) - 4.5, max(all_bar_x) + 1.5)
 
     ax1.tick_params(
@@ -726,7 +736,7 @@ def analyze_elisa():
             # Mean values used for plotting
             if not pd.isna(row["Mean"]) and row["Conc"] != "N/A":
                 x_vals_for_plot.append(float(row["Conc"]))
-                y_vals_for_plot.append(float(row["Mean"]))
+                y_vals_for_plot.append(float(row["Mean"]) * panel_scale)
 
         x_vals_for_fit = np.array(x_vals_for_fit)
         y_vals_for_fit = np.array(y_vals_for_fit)
@@ -832,7 +842,7 @@ def analyze_elisa():
                     )
 
                 ax2.plot(
-                    x_fit, y_fit,
+                    x_fit, y_fit * panel_scale,
                     color=COLORS[comp],
                     lw=2.5,
                     label=curve_label
@@ -863,7 +873,7 @@ def analyze_elisa():
     )
 
     ax2.set_ylabel(
-        "PGE2 Level\n(time-fold of C+)",
+        "PGE2 Level\n(% of C+)",
         fontsize=FONT["axis_label"],
         fontweight="bold"
     )
@@ -880,7 +890,7 @@ def analyze_elisa():
         c_minus_old_norm, c_minus_new_norm
     ])
 
-    fifty_percent_response = (1.0 + c_minus_plot) / 2
+    fifty_percent_response = ((1.0 + c_minus_plot) / 2) * panel_scale
 
     ax2.axhline(
         fifty_percent_response,
@@ -893,7 +903,7 @@ def analyze_elisa():
 
     # C+ reference line
     ax2.axhline(
-        1.0,
+        panel_scale,
         color="black",
         linestyle=":",
         linewidth=1.2,
@@ -903,7 +913,7 @@ def analyze_elisa():
 
     # C- reference line
     ax2.axhline(
-        c_minus_plot,
+        c_minus_plot * panel_scale,
         color="gray",
         linestyle=":",
         linewidth=1.2,
@@ -1112,7 +1122,7 @@ def analyze_elisa():
     )
 
     ax3.set_title(
-        "C3 Chain Length vs. Inhibition Potency",
+        "C3 Chain Length vs. IC50",
         fontsize=FONT["panel_title"],
         fontweight="bold",
         pad=18
@@ -1321,7 +1331,7 @@ def analyze_elisa():
 
     fig.subplots_adjust(
         left=0.075,
-        right=0.985,
+        right=0.965,
         top=0.96,
         bottom=0.15,
         hspace=0.78,

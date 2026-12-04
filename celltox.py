@@ -49,7 +49,6 @@ df_raw = pd.read_excel(
 raw_matrix = df_raw.values.astype(float)
 
 # Disregard values of A5 and A6
-#raw_matrix[0, 1] = np.nan
 raw_matrix[0, 4] = np.nan
 raw_matrix[0, 5] = np.nan
 
@@ -62,16 +61,16 @@ else:
     bg_mean = np.nanmean(background_vals)
 
 # ============================================================
-# 2. BACKGROUND SUBTRACTION & NORMALIZATION
+# 2. BACKGROUND SUBTRACTION & MIN-MAX VIABILITY NORMALIZATION
 # ============================================================
 data_bg_sub = raw_matrix - bg_mean
 
-# Viability control values
-via_ctrl_vals = data_bg_sub[6, 0:3]
-via_ctrl_mean = np.mean(via_ctrl_vals)
+# Viability control (Via) and Total Lysis control (Tox) means
+via_ctrl_mean = np.mean(data_bg_sub[6, 0:3])
+tox_ctrl_mean = np.mean(data_bg_sub[6, 3:6])
 
-# Normalize relative to viability control mean
-data_norm = data_bg_sub / via_ctrl_mean
+# Min-max normalization for cell viability: (Tox - sample) / (Tox - Via)
+data_norm = (tox_ctrl_mean - data_bg_sub) / (tox_ctrl_mean - via_ctrl_mean)
 
 # ============================================================
 # 3. MAP DATA TO GROUPS
@@ -102,7 +101,7 @@ for col_idx, sc in enumerate(short_compounds):
 for col_idx, sc in enumerate(short_compounds):
     groups[f"{compound_map[sc]} 20 uM"] = data_norm[3:6, col_idx]
 
-control_groups = ["Tox", "Via", "IL", "DMSO"]
+control_groups = ["Via", "Tox", "IL", "DMSO"]
 compound_full_names = list(compound_map.values())
 
 ordered_keys = (
@@ -189,7 +188,7 @@ for k in ordered_keys:
         "Rep 1": vals[0] if len(vals) > 0 else np.nan,
         "Rep 2": vals[1] if len(vals) > 1 else np.nan,
         "Rep 3": vals[2] if len(vals) > 2 else np.nan,
-        "Mean (Fold)": group_summary[k]["mean"],
+        "Mean (Viability)": group_summary[k]["mean"],
         "SEM": group_summary[k]["sem"],
         "p-value": p_values[k],
         "Significance": group_summary[k]["sig"]
@@ -198,7 +197,7 @@ for k in ordered_keys:
 summary_df = pd.DataFrame(table_data)
 
 print("\n" + "=" * 115)
-print("CELLTOX GREEN ASSAY - STATISTICAL SUMMARY & REPLICATE VERIFICATION TABLE")
+print("CELLTOX VIABILITY ASSAY - STATISTICAL SUMMARY & REPLICATE VERIFICATION TABLE")
 print("=" * 115)
 print(
     summary_df.to_string(
@@ -214,7 +213,7 @@ print("=" * 115 + "\n")
 sns.set_style("white")
 
 # Portrait aspect ratio
-fig, ax1 = plt.subplots(figsize=(8, 10))
+fig, ax1 = plt.subplots(figsize=(8, 8))
 
 CONTROL_COLORS = {
     "Via": "mediumseagreen",
@@ -244,7 +243,6 @@ all_concs = []
 group_centers = []
 group_labels = []
 
-# Updated to use SEM
 max_y_global = max(
     s["mean"] + s["sem"] for s in group_summary.values()
 )
@@ -254,11 +252,14 @@ sig_data = []
 for ctrl in control_groups:
     row = group_summary[ctrl]
 
+    # Asymmetric error bar for Tox (C+) to prevent negative extension below x-axis
+    yerr_val = [[0.0], [row["sem"]]] if ctrl == "Tox" else row["sem"]
+
     ax1.bar(
         current_x,
         row["mean"],
         width=bar_width,
-        yerr=row["sem"],  # Updated to SEM
+        yerr=yerr_val,
         color=CONTROL_COLORS[ctrl],
         edgecolor="black",
         linewidth=1.5,
@@ -274,7 +275,7 @@ for ctrl in control_groups:
             "pos": current_x,
             "sig": row["sig"],
             "comp": ctrl,
-            "y_val": row["mean"] + row["sem"]  # Updated to SEM
+            "y_val": row["mean"] + row["sem"]
         })
 
     group_centers.append(current_x)
@@ -294,7 +295,7 @@ for comp in compound_full_names:
             bar_x,
             row["mean"],
             width=bar_width,
-            yerr=row["sem"],  # Updated to SEM
+            yerr=row["sem"],
             color=COMPOUND_COLORS[comp],
             edgecolor="black",
             linewidth=1.5,
@@ -310,7 +311,7 @@ for comp in compound_full_names:
                 "pos": bar_x,
                 "sig": row["sig"],
                 "comp": comp,
-                "y_val": row["mean"] + row["sem"]  # Updated to SEM
+                "y_val": row["mean"] + row["sem"]
             })
 
     group_centers.append(center_x)
@@ -333,7 +334,6 @@ for item in sig_data:
 trans = ax1.get_xaxis_transform()
 row_names = ["1 ng/mL IL-1β", "Conc. (µM)"]
 
-# CHANGE: position row labels closer to the first bar
 x_label_pos = min(all_bar_x) - 0.25
 
 y_start = -0.05
@@ -412,17 +412,36 @@ ax1.axhline(
     linestyle="--",
     linewidth=1.5,
     alpha=0.7,
-    label="Viability Control (1-fold)"
+    label="Viability Control (1.0)"
+)
+
+# Added 0.7 ISO 10993-5 cytotoxicity threshold line
+ax1.axhline(
+    0.7,
+    color="dimgray",
+    linestyle="--",
+    linewidth=1.0,
+    alpha=0.7,
+    label="Cytotoxicity Threshold (0.7)"
+)
+
+ax1.axhline(
+    0.0,
+    color="gray",
+    linestyle=":",
+    linewidth=1.0,
+    alpha=0.5,
+    label="Toxicity Control (0.0)"
 )
 
 ax1.set_ylabel(
-    "Fluorescence \n(time-fold of Via)",
+    "Cell Viability\n(fraction of Via)",
     fontsize=FONT["axis_label"],
     fontweight="bold"
 )
 
 ax1.set_title(
-    "Cytotoxicity Assay",
+    "Cell Viability Assay",
     fontsize=FONT["panel_title"],
     fontweight="bold",
     pad=14
@@ -430,9 +449,10 @@ ax1.set_title(
 
 ax1.set_xticks(all_bar_x)
 ax1.set_xticklabels([])
-ax1.set_ylim(0, max_y_global * 1.25)
 
-# CHANGE: reduce excess space to the left of the first bar
+# Tightened upper y-axis limit to remove whitespace above y=1
+ax1.set_ylim(0, max(1.05, max_y_global * 1))
+
 ax1.set_xlim(min(all_bar_x) - 0.6, max(all_bar_x) + 0.5)
 
 # Spines
@@ -443,7 +463,7 @@ ax1.spines["bottom"].set_linewidth(1.5)
 
 # Keep sufficient room for rotated compound labels
 fig.subplots_adjust(
-    bottom=0.22,
+    bottom=0.23,
     top=0.93,
     left=0.17,
     right=0.98
