@@ -38,7 +38,7 @@ plt.rcParams.update({
 # ================================================================
 
 csv_filename_1 = "qPCR_AP1_Ct.csv"
-csv_filename_2 = "qPCR_AP1_Ct_replicates_3_4.csv"
+csv_filename_2 = "qPCR_AP1_Ct_run2.csv"
 
 if not os.path.exists(csv_filename_1):
     raise FileNotFoundError(f"Could not find '{csv_filename_1}' in current directory.")
